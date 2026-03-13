@@ -1,0 +1,82 @@
+#!/usr/bin/bash
+
+# Copyright 2026 Anhad Singh
+#
+# Licenced under the MIT license <http://opensource.org/licenses/MIT>. This
+# file may not be copied, modified, or distributed execpt according to those
+# terms.
+
+# abort if any command returns a non-zero exit code
+set -e
+
+usage() {
+    echo "Usage: goto [-h]"
+}
+
+config_resolve_workspace_path() {
+    jq -r \
+        --arg project "$PROJECT" \
+        --arg workspace "$1" \
+        --arg project_path "$PROJECT_PATH" \
+        --arg home "$HOME" \
+        '.[$project].workspaces[$workspace]
+        | gsub("\\$PROJECT"; $project_path)
+        | gsub("\\$HOME"; $home)' \
+        "$CONFIG_FILE"
+}
+
+SWITCH_TO_MASTER=0
+
+while getopts 'hm' opt; do
+    case "$opt" in
+        'h') usage; exit 0;;
+        'm') SWITCH_TO_MASTER=1;;
+        *) usage >&2; exit 1;
+    esac
+done
+shift $((OPTIND - 1))
+
+SCRIPT_DIR=$(dirname "$0")
+CONFIG_FILE=$SCRIPT_DIR/config.json
+
+if [[ -z $__GOTO_CURRENT_PROJECT ]]; then
+    PROJECT=$(jq -r 'keys[]' $CONFIG_FILE | fzf)
+    [[ -z "$PROJECT" ]] && exit 1
+else
+    PROJECT=$__GOTO_CURRENT_PROJECT
+fi
+
+PROJECT_CONFIG=$(jq -c --arg p "$PROJECT" '.[$p]' "$CONFIG_FILE")
+PROJECT_PATH=$(echo "$PROJECT_CONFIG" | jq -r '.path')
+
+if [[ -z "$__GOTO_CURRENT_WORKSPACE" || $SWITCH_TO_MASTER -eq 1 ]]; then
+    WORKSPACE=$(echo "$PROJECT_CONFIG" | jq -r '.default')
+else
+    WORKSPACE=$(echo "$PROJECT_CONFIG" \
+        | jq -r --arg current_workspace $__GOTO_CURRENT_WORKSPACE '.workspaces | keys[] | select(. != $current_workspace)' \
+        | fzf)
+    [[ -z "$WORKSPACE" ]] && exit 0
+fi
+
+WORKSPACE_PATH=$(config_resolve_workspace_path $WORKSPACE)
+WORKSPACE_SESSION_NAME="$PROJECT/$WORKSPACE"
+
+# -t target-session
+if ! tmux has-session -t "$WORKSPACE_SESSION_NAME" 2> /dev/null; then
+    # -c start-directory
+    # -s session-name
+    # -d detach
+    tmux new-session \
+        -d \
+        -c "$WORKSPACE_PATH" \
+        -s "$WORKSPACE_SESSION_NAME" \
+        -e __GOTO_CURRENT_PROJECT="$PROJECT" \
+        -e __GOTO_CURRENT_WORKSPACE="$WORKSPACE"
+fi
+
+if [[ -z $TMUX ]]; then
+    tmux attach-session -t "$WORKSPACE_SESSION_NAME"
+else
+    tmux switch-client -t "$WORKSPACE_SESSION_NAME"
+fi
+

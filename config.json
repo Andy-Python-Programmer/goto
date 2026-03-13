@@ -1,0 +1,16 @@
+{
+    "redox": {
+        "path": "$HOME/work/redox",
+        "default": "redox",
+        "workspaces": {
+            "redox": "$PROJECT/redox/",
+            "relibc": "$PROJECT/redox/recipes/core/relibc/source/",
+            "kernel": "$PROJECT/redox/recipes/core/kernel/source/",
+            "base": "$PROJECT/redox/recipes/core/base/source/",
+            "rust": "$PROJECT/redox/recipes/dev/rust/source",
+            "redoxfs": "$PROJECT/redox/recipes/core/redoxfs/source",
+            "libuv": "$PROJECT/redox/recipes/libs/libuv/source",
+            "nodejs": "$PROJECT/redox/recipes/wip/dev/lang/nodejs-21/source"
+        }
+    }
+}
